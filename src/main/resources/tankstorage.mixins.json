@@ -1,0 +1,11 @@
+{
+  "package": "net.natte.tankstorage.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "required": true,
+  "mixins": [
+    "FluidUtilMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
