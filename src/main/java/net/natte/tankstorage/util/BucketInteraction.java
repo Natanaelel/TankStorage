@@ -18,11 +18,16 @@ import net.minecraft.world.phys.HitResult;
 import net.natte.tankstorage.item.TankFunctionality;
 import net.natte.tankstorage.state.TankFluidStorageState;
 import net.natte.tankstorage.storage.TankInteractionMode;
+import net.neoforged.neoforge.fluids.CauldronFluidContent;
 import net.neoforged.neoforge.fluids.FluidActionResult;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.fluids.FluidUtil;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
+import net.neoforged.neoforge.common.SoundActions;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.gameevent.GameEvent;
 
 public class BucketInteraction {
 
@@ -91,6 +96,10 @@ public class BucketInteraction {
 
         BlockState blockState = world.getBlockState(blockPos);
 
+        if (CauldronFluidContent.getForBlock(blockState.getBlock()) != null) {
+            return fillCauldron(fluidVariant, world, player, stack, blockPos, direction);
+        }
+
         boolean canPlaceFluidInBlock = blockState.getBlock() instanceof LiquidBlockContainer liquidBlockContainer && liquidBlockContainer.canPlaceLiquid(player, world, blockPos, blockState, fluid);
         BlockPos blockPos3 = canPlaceFluidInBlock ? blockPos : blockPos2;
         FluidActionResult result = FluidUtil.tryPlaceFluid(player, world, hand, blockPos3, stack, fluidVariant.copyWithAmount(FluidType.BUCKET_VOLUME));
@@ -110,6 +119,25 @@ public class BucketInteraction {
 //        }
 //
 //        return didPlaceFluid ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+    }
+
+    private static InteractionResult fillCauldron(FluidStack fluidVariant, Level world, Player player,
+                                                  ItemStack stack, BlockPos pos, Direction direction) {
+        if (!world.mayInteract(player, pos))
+            return InteractionResult.FAIL;
+
+        IFluidHandler cauldron = FluidUtil.getFluidHandler(world, pos, direction).orElse(null);
+        IFluidHandler tank = Util.getFluidHandlerFromItem(stack);
+        if (cauldron == null || tank == null)
+            return InteractionResult.FAIL;
+
+        FluidStack moved = FluidUtil.tryFluidTransfer(cauldron, tank, fluidVariant.copyWithAmount(FluidType.BUCKET_VOLUME), true);
+        if (moved.isEmpty())
+            return InteractionResult.FAIL;
+
+        world.playSound(player, pos, moved.getFluidType().getSound(moved, SoundActions.BUCKET_EMPTY), SoundSource.BLOCKS, 1.0f, 1.0f);
+        world.gameEvent(player, GameEvent.FLUID_PLACE, pos);
+        return InteractionResult.SUCCESS;
     }
 
     // pass on miss, success on pickup, fail otherwise
@@ -134,7 +162,8 @@ public class BucketInteraction {
         }
 
         Fluid fluid = world.getFluidState(blockPos).getType();
-        if (fluid == Fluids.EMPTY) {
+        boolean isFluidCauldron = CauldronFluidContent.getForBlock(world.getBlockState(blockPos).getBlock()) != null;
+        if (fluid == Fluids.EMPTY && !isFluidCauldron) {
             return InteractionResult.FAIL;
         }
         FluidActionResult fluidActionResult = FluidUtil.tryPickUpFluid(stack, player, world, blockPos, direction);
